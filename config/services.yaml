@@ -10,10 +10,4 @@ services:
             - '../src/FileUploaderBundle.php'
             - '../src/Entity/'
             - '../src/Enum/'
-    # 
-    Habeuk\FileUploaderBundle\Naming\FilesSlugNamer:
-        public: true
-        arguments:
-            $transliterator: '@Vich\UploaderBundle\Util\Transliterator'
-            $entityManager: '@doctrine.orm.entity_manager'
     

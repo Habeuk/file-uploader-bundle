@@ -1,4 +1,4 @@
-// assets/controllers/upload_files_controller.js
+// file-uploader-bundle/assets/controllers/file_uploader_bundle_controller.js
 import { Controller } from "@hotwired/stimulus";
 import uploadFiles from "../components/upload_files.js";
 

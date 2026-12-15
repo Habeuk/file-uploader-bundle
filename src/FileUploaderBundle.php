@@ -8,7 +8,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 
 final class FileUploaderBundle extends AbstractBundle {
-
+  
   /**
    * Configs internes au bundle
    *
@@ -20,7 +20,7 @@ final class FileUploaderBundle extends AbstractBundle {
     // Charger les services
     $container->import('../config/services.yaml');
   }
-
+  
   /**
    * Configs que l'application peut surcharger
    *
@@ -51,7 +51,7 @@ final class FileUploaderBundle extends AbstractBundle {
       ]
     ]);
     // VichUploader
-    $container->extension('vich_uploader', [
+    $builder->prependExtensionConfig('vich_uploader', [
       'db_driver' => 'orm',
       'metadata' => [
         'type' => 'attribute'
@@ -62,10 +62,10 @@ final class FileUploaderBundle extends AbstractBundle {
           'upload_destination' => '%kernel.project_dir%/public/uploads/public',
           'namer' => 'Habeuk\FileUploaderBundle\Naming\FilesSlugNamer',
           'directory_namer' => [
-            'service' => 'Vich\UploaderBundle\Naming\SubdirDirectoryNamer',
+            'service' => 'Vich\UploaderBundle\Naming\CurrentDateTimeDirectoryNamer',
             'options' => [
-              'dirs' => 3,
-              'chars_per_dir' => 3
+              'date_time_format' => 'Y-m',
+              'date_time_property' => 'createdAt'
             ]
           ],
           'inject_on_load' => false,
@@ -77,10 +77,10 @@ final class FileUploaderBundle extends AbstractBundle {
           'upload_destination' => '%kernel.project_dir%/var/storage/private',
           'namer' => 'Habeuk\FileUploaderBundle\Naming\FilesSlugNamer',
           'directory_namer' => [
-            'service' => 'Vich\UploaderBundle\Naming\SubdirDirectoryNamer',
+            'service' => 'Vich\UploaderBundle\Naming\CurrentDateTimeDirectoryNamer',
             'options' => [
-              'dirs' => 3,
-              'chars_per_dir' => 3
+              'date_time_format' => 'Y-m',
+              'date_time_property' => 'createdAt'
             ]
           ],
           'inject_on_load' => false,
@@ -89,8 +89,48 @@ final class FileUploaderBundle extends AbstractBundle {
         ]
       ]
     ]);
+    
+    $builder->prependExtensionConfig('liip_imagine', [
+      'resolvers' => [
+        'format_extension' => [
+          'format_extension' => [
+            'resolver' => 'default'
+          ]
+        ]
+      ],
+      'cache' => 'format_extension',
+      'default_filter_set_settings' => [
+        'format' => 'webp'
+      ],
+      'filter_sets' => [
+        'cadre_max_100x100_' => [
+          'quality' => 75,
+          'filters' => [
+            'thumbnail' => [
+              'size' => [
+                100,
+                100
+              ],
+              'mode' => 'outbound'
+            ]
+          ]
+        ],
+        'thumbnail' => [
+          'quality' => 75,
+          'filters' => [
+            'thumbnail' => [
+              'size' => [
+                200,
+                200
+              ],
+              'mode' => 'outbound'
+            ]
+          ]
+        ]
+      ]
+    ]);
   }
-
+  
   /**
    * Pour definir des configurations.
    *
