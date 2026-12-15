@@ -10,6 +10,8 @@ import requestAxios from "../rootRequest";
  *  - l'affichage des miniatures (initiales + nouvelles)
  *  - le drag & drop
  *  - la suppression de fichiers liés
+ *  - (option `with_description`) la saisie d'une description par fichier,
+ *    stockée dans Files::$description (ex. : texte alternatif d'une image)
  *
  * ⚠️ Contrat avec le serveur :
  *  - Le champ hidden `fids` contient TOUJOURS un tableau JSON d'entiers (ex : "[1,2]" ou "[1]").
@@ -18,6 +20,9 @@ import requestAxios from "../rootRequest";
  *    { id: number, fileName: string, thumbnail: string|null, url: string|null, ... }
  *  - Le token CSRF est envoyé dans le body sous `_token_csrf`.
  *  - Le `store_type` (public/private) est passé en query string.
+ *  - Si `data-with-description="true"`, le hidden `.files-upload-js-descriptions`
+ *    contient un objet JSON {"<fid>": "<description>"} limité aux fichiers liés
+ *    (cohérent avec FilesUploadJsType::applyDescriptions).
  */
 class uploadFiles {
     /**
@@ -45,6 +50,18 @@ class uploadFiles {
         this.typeOfFile = 'document';
         this.tokenCsrf = '';
         this.storeType = 'public';
+
+        /** Saisie d'une description par fichier (option with_description). */
+        this.withDescription = false;
+
+        /** @type {HTMLInputElement|null} */
+        this.descriptionsInput = null;
+
+        /** @type {Record<string, string>} Descriptions indexées par fid. */
+        this.descriptions = {};
+
+        this.descriptionLabel = 'Texte alternatif';
+        this.descriptionPlaceholder = '';
 
         // Table de hachage pour stocker les liaisons de fonctions d'événements
         // (nécessaire pour removeEventListener lors du destroy()).
@@ -91,6 +108,11 @@ class uploadFiles {
         this.storeType = this.containerFiles.getAttribute("data-private-file") === "true"
             ? "private"
             : "public";
+        this.descriptionsInput = this.containerFiles.querySelector(".files-upload-js-descriptions");
+        this.withDescription = this.containerFiles.getAttribute("data-with-description") === "true"
+            && this.descriptionsInput !== null;
+        this.descriptionLabel = this.containerFiles.getAttribute("data-description-label") || this.descriptionLabel;
+        this.descriptionPlaceholder = this.containerFiles.getAttribute("data-description-placeholder") || '';
     }
 
     /**
@@ -125,7 +147,53 @@ class uploadFiles {
             this.fids = !isNaN(singleId) ? [singleId] : [];
         }
 
+        this.getDescriptions();
+
         return this.fids;
+    }
+
+    /**
+     * Extrait les descriptions initiales depuis le hidden `descriptions`.
+     *
+     * @private
+     * @return {void}
+     */
+    getDescriptions() {
+        this.descriptions = {};
+        if (!this.withDescription || !this.descriptionsInput || !this.descriptionsInput.value) {
+            return;
+        }
+        try {
+            const parsed = JSON.parse(this.descriptionsInput.value);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                Object.entries(parsed).forEach(([fid, text]) => {
+                    if (typeof text === 'string') {
+                        this.descriptions[String(parseInt(fid, 10))] = text;
+                    }
+                });
+            }
+        } catch (e) {
+            this.descriptions = {};
+        }
+    }
+
+    /**
+     * Synchronise les descriptions vers le hidden `descriptions`,
+     * en ne gardant que les fichiers actuellement liés.
+     *
+     * @private
+     * @return {void}
+     */
+    setDescriptions() {
+        if (!this.withDescription || !this.descriptionsInput) return;
+
+        /** @type {Record<string, string>} */
+        const linked = {};
+        this.fids.forEach((fid) => {
+            linked[String(fid)] = this.descriptions[String(fid)] ?? '';
+        });
+        this.descriptionsInput.value = JSON.stringify(linked);
+        this.descriptionsInput.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
     /**
@@ -172,7 +240,12 @@ class uploadFiles {
                 initialFiles.forEach(file => {
                     const id = parseInt(file.id, 10);
                     if (!isNaN(id)) {
-                        this.appendPreviewDOM(id, file.name, file.thumbnail);
+                        // Le hidden `descriptions` (valeur soumise) prime sur la valeur initiale.
+                        const key = String(id);
+                        if (!(key in this.descriptions)) {
+                            this.descriptions[key] = typeof file.description === 'string' ? file.description : '';
+                        }
+                        this.appendPreviewDOM(id, file.name, file.thumbnail, this.descriptions[key]);
                     }
                 });
             }
@@ -203,10 +276,15 @@ class uploadFiles {
             if (this.fids.length > 0 && this.previewsContainer) {
                 const oldPreview = this.previewsContainer.querySelector(`[data-fid="${this.fids[0]}"]`);
                 if (oldPreview) oldPreview.remove();
+                delete this.descriptions[String(this.fids[0])];
             }
             this.fids = [id];
         }
+        if (!(String(id) in this.descriptions)) {
+            this.descriptions[String(id)] = '';
+        }
         this.setValue();
+        this.setDescriptions();
         this.showBlockUpload();
     }
 
@@ -221,8 +299,10 @@ class uploadFiles {
         if (isNaN(id)) return;
 
         this.fids = this.fids.filter((value) => value !== id);
+        delete this.descriptions[String(id)];
 
         this.setValue();
+        this.setDescriptions();
         this.showBlockUpload();
 
         if (this.previewsContainer) {
@@ -369,14 +449,18 @@ class uploadFiles {
      * @param {number} fid
      * @param {string} name
      * @param {string} thumbnailUrl
+     * @param {string} [description] - Description initiale (option with_description).
      * @return {void}
      */
-    appendPreviewDOM(fid, name, thumbnailUrl) {
+    appendPreviewDOM(fid, name, thumbnailUrl, description = '') {
         if (!this.previewsContainer) return;
 
         const previewDiv = document.createElement("div");
         previewDiv.className = "relative group/preview w-24 h-24 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 shadow-sm animate-fade-in";
-        previewDiv.setAttribute("data-fid", fid.toString());
+        // Sans description, la miniature est l'élément racine identifié par data-fid.
+        if (!this.withDescription) {
+            previewDiv.setAttribute("data-fid", fid.toString());
+        }
 
         const img = document.createElement("img");
         img.src = thumbnailUrl;
@@ -405,7 +489,39 @@ class uploadFiles {
 
         previewDiv.appendChild(img);
         previewDiv.appendChild(button);
-        this.previewsContainer.appendChild(previewDiv);
+
+        if (!this.withDescription) {
+            this.previewsContainer.appendChild(previewDiv);
+            return;
+        }
+
+        // Avec description : miniature + champ texte, regroupés dans un wrapper.
+        const wrapper = document.createElement("div");
+        wrapper.className = "flex flex-col gap-1 w-40";
+        wrapper.setAttribute("data-fid", fid.toString());
+
+        const inputId = `${this.hiddenInput?.id || 'files-upload-js'}_description_${fid}`;
+        const label = document.createElement("label");
+        label.htmlFor = inputId;
+        label.className = "text-xs font-medium text-slate-600 dark:text-slate-400";
+        label.textContent = this.descriptionLabel;
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.id = inputId;
+        input.maxLength = 255;
+        input.value = description || '';
+        input.placeholder = this.descriptionPlaceholder;
+        input.className = "w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500";
+        this._addEventListener(input, "input", () => {
+            this.descriptions[String(fid)] = input.value;
+            this.setDescriptions();
+        });
+
+        wrapper.appendChild(previewDiv);
+        wrapper.appendChild(label);
+        wrapper.appendChild(input);
+        this.previewsContainer.appendChild(wrapper);
     }
 
     /**
@@ -422,6 +538,7 @@ class uploadFiles {
         });
         this.boundHandlers.clear();
         this.fids = [];
+        this.descriptions = {};
     }
 }
 

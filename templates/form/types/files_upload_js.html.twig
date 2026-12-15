@@ -7,6 +7,11 @@
     {# Le champ caché contenant les IDs soumis au serveur #}
     {{ form_widget(form.fids) }}
 
+    {# Descriptions par fichier (option with_description) : map JSON {fid: texte} #}
+    {% if form.descriptions is defined %}
+        {{ form_widget(form.descriptions) }}
+    {% endif %}
+
     {# Zone de Drag & Drop (Cachée par défaut via 'hidden', affichée par Stimulus en 'flex') #}
     <div data-upload-files-target="dropzone"
          class="group relative flex flex-col items-center justify-center w-full min-h-[150px] p-6 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-900 hover:border-indigo-500 dark:hover:border-indigo-400 transition-all duration-200 ease-in-out cursor-pointer focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-2 mb-3">
