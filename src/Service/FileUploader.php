@@ -67,6 +67,19 @@ class FileUploader {
     $this->em->persist($entity);
     $this->em->flush();
     
+    if ($entity->getMediaType() === 'video') {
+      $fieldName = $private ? 'privateFile' : 'publicFile';
+      $videoPath = $this->storage->resolvePath($entity, $fieldName);
+      
+      if ($videoPath !== null) {
+        // La miniature est stockée à côté de la vidéo, avec l'extension .jpg
+        $thumbPath = preg_replace('/\.[^.]+$/', '.jpg', $videoPath);
+        
+        $this->thumbnailGenerator->generate($videoPath, $thumbPath);
+        // La miniature est maintenant sur le disque.
+        // Pour l'afficher, FileAccessService la retrouvera via le même calcul de chemin.
+      }
+    }
     return $entity;
   }
   
